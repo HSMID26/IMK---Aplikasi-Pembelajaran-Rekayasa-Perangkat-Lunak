@@ -1,36 +1,9 @@
-import express from 'express';
+import app from './src/app.js';
 import { env, validateEnv } from './src/config/env.js';
 import { pool } from './src/config/db.js';
-import { corsMiddleware } from './src/middleware/cors.js';
-import { notFoundHandler, errorHandler } from './src/middleware/errorHandler.js';
-import apiRoutes from './src/routes/index.js';
 
 // Validasi konfigurasi environment saat startup
 validateEnv();
-
-const app = express();
-
-// Global Middleware
-app.use(corsMiddleware);
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
-// Root welcome check
-app.get('/', (req, res) => {
-  res.json({
-    status: 'success',
-    service: 'RPLearn Backend Service',
-    description: 'Aplikasi Pembelajaran Rekayasa Perangkat Lunak',
-    documentation: '/api',
-  });
-});
-
-// Seluruh REST API terpusat di /api
-app.use('/api', apiRoutes);
-
-// Error & 404 Handlers
-app.use(notFoundHandler);
-app.use(errorHandler);
 
 // Jalankan Express Server
 const server = app.listen(env.PORT, () => {
@@ -61,4 +34,4 @@ function handleShutdown(signal) {
 process.on('SIGINT', () => handleShutdown('SIGINT'));
 process.on('SIGTERM', () => handleShutdown('SIGTERM'));
 
-export default app;
+export default server;

@@ -3,21 +3,24 @@ import { generateRPLAnswer } from '../services/aiService.js';
 
 /**
  * Mengirim pertanyaan ke AI Chatbot (Konsultasi Materi RPL)
+ * Endpoint: POST /api/chat/messages atau POST /api/chat/conversations/:id/messages
  */
 export async function sendMessage(req, res, next) {
   try {
     const userId = req.user.id;
+    const conversationIdParam = req.params.id ? parseInt(req.params.id, 10) : null;
     const { message, conversation_id } = req.body;
 
     if (!message || typeof message !== 'string' || message.trim().length === 0) {
       return res.status(400).json({
+        success: false,
         status: 'error',
         message: 'Pesan pertanyaan wajib diisi.',
       });
     }
 
     const trimmedMessage = message.trim();
-    let conversationId = conversation_id ? parseInt(conversation_id, 10) : null;
+    let conversationId = conversationIdParam || (conversation_id ? parseInt(conversation_id, 10) : null);
 
     // 1. Buat atau validasi sesi percakapan
     if (!conversationId) {
@@ -38,6 +41,7 @@ export async function sendMessage(req, res, next) {
       );
       if (convCheck.rows.length === 0) {
         return res.status(404).json({
+          success: false,
           status: 'error',
           message: 'Sesi percakapan tidak ditemukan atau Anda tidak memiliki akses.',
         });
@@ -74,6 +78,7 @@ export async function sendMessage(req, res, next) {
     await query('UPDATE chat_conversations SET updated_at = NOW() WHERE id = $1', [conversationId]);
 
     res.status(200).json({
+      success: true,
       status: 'success',
       data: {
         conversation_id: conversationId,
@@ -92,7 +97,39 @@ export async function sendMessage(req, res, next) {
 }
 
 /**
+ * Membuat percakapan baru dengan topik / judul tertentu
+ * Endpoint: POST /api/chat/conversations
+ */
+export async function createConversation(req, res, next) {
+  try {
+    const userId = req.user.id;
+    const { title } = req.body;
+
+    const convTitle = title && typeof title === 'string' && title.trim().length > 0
+      ? title.trim()
+      : 'Percakapan Baru RPLearn';
+
+    const insertRes = await query(
+      `INSERT INTO chat_conversations (user_id, title)
+       VALUES ($1, $2)
+       RETURNING id, title, created_at, updated_at`,
+      [userId, convTitle]
+    );
+
+    res.status(201).json({
+      success: true,
+      status: 'success',
+      message: 'Percakapan baru berhasil dibuat.',
+      data: insertRes.rows[0],
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
  * Mengambil daftar riwayat percakapan mahasiswa
+ * Endpoint: GET /api/chat/conversations
  */
 export async function getConversations(req, res, next) {
   try {
@@ -114,6 +151,7 @@ export async function getConversations(req, res, next) {
     );
 
     res.status(200).json({
+      success: true,
       status: 'success',
       count: result.rowCount,
       data: result.rows,
@@ -125,6 +163,7 @@ export async function getConversations(req, res, next) {
 
 /**
  * Membuka riwayat percakapan sebelumnya beserta isi seluruh pesan
+ * Endpoint: GET /api/chat/conversations/:id
  */
 export async function getConversationById(req, res, next) {
   try {
@@ -139,6 +178,7 @@ export async function getConversationById(req, res, next) {
 
     if (convResult.rows.length === 0) {
       return res.status(404).json({
+        success: false,
         status: 'error',
         message: 'Percakapan tidak ditemukan atau Anda tidak memiliki akses.',
       });
@@ -154,6 +194,7 @@ export async function getConversationById(req, res, next) {
     );
 
     res.status(200).json({
+      success: true,
       status: 'success',
       data: {
         conversation: convResult.rows[0],
@@ -167,6 +208,7 @@ export async function getConversationById(req, res, next) {
 
 /**
  * Menghapus riwayat percakapan
+ * Endpoint: DELETE /api/chat/conversations/:id
  */
 export async function deleteConversation(req, res, next) {
   try {
@@ -180,12 +222,14 @@ export async function deleteConversation(req, res, next) {
 
     if (result.rows.length === 0) {
       return res.status(404).json({
+        success: false,
         status: 'error',
         message: 'Percakapan tidak ditemukan atau Anda tidak memiliki akses.',
       });
     }
 
     res.status(200).json({
+      success: true,
       status: 'success',
       message: 'Riwayat percakapan berhasil dihapus.',
     });

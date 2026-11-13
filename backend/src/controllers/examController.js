@@ -25,6 +25,7 @@ export async function getExams(req, res, next) {
     );
 
     res.status(200).json({
+      success: true,
       status: 'success',
       count: result.rowCount,
       data: result.rows,
@@ -60,6 +61,7 @@ export async function getExamById(req, res, next) {
 
     if (examResult.rows.length === 0) {
       return res.status(404).json({
+        success: false,
         status: 'error',
         message: 'Ujian tidak ditemukan.',
       });
@@ -71,10 +73,70 @@ export async function getExamById(req, res, next) {
     );
 
     res.status(200).json({
+      success: true,
       status: 'success',
       data: {
         ...examResult.rows[0],
         total_questions: countResult.rows[0].total_questions,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Mengambil informasi Final Exam secara langsung
+ */
+export async function getFinalExam(req, res, next) {
+  try {
+    const examResult = await query(
+      `SELECT 
+         e.id, 
+         e.type, 
+         e.title, 
+         e.description, 
+         e.duration_minutes, 
+         e.passing_score,
+         COUNT(q.id)::int AS total_questions
+       FROM exams e
+       LEFT JOIN exam_questions q ON q.exam_id = e.id
+       WHERE e.type = 'final_exam'
+       GROUP BY e.id, e.type, e.title, e.description, e.duration_minutes, e.passing_score
+       LIMIT 1`
+    );
+
+    if (examResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        status: 'error',
+        message: 'Final Exam belum dikonfigurasi.',
+      });
+    }
+
+    const finalExam = examResult.rows[0];
+
+    // Jika user login, sertakan riwayat pengerjaan terakhir
+    let userAttempt = null;
+    if (req.user && req.user.id) {
+      const attemptRes = await query(
+        `SELECT id, status, score, total_questions, correct_answers, submitted_at
+         FROM exam_attempts
+         WHERE user_id = $1 AND exam_id = $2
+         ORDER BY started_at DESC LIMIT 1`,
+        [req.user.id, finalExam.id]
+      );
+      if (attemptRes.rows.length > 0) {
+        userAttempt = attemptRes.rows[0];
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      status: 'success',
+      data: {
+        ...finalExam,
+        user_attempt: userAttempt,
       },
     });
   } catch (err) {
@@ -101,6 +163,7 @@ export async function getExamQuestions(req, res, next) {
 
     if (questionsResult.rows.length === 0) {
       return res.status(404).json({
+        success: false,
         status: 'error',
         message: 'Belum ada soal untuk ujian ini.',
       });
@@ -134,6 +197,7 @@ export async function getExamQuestions(req, res, next) {
     }));
 
     res.status(200).json({
+      success: true,
       status: 'success',
       total_questions: questionsWithSafeOptions.length,
       data: questionsWithSafeOptions,
@@ -152,9 +216,13 @@ export async function startExam(req, res, next) {
     const userId = req.user.id;
 
     // Pastikan ujian ada
-    const examCheck = await query('SELECT id FROM exams WHERE id = $1', [examId]);
+    const examCheck = await query(
+      'SELECT id, title, duration_minutes, passing_score FROM exams WHERE id = $1',
+      [examId]
+    );
     if (examCheck.rows.length === 0) {
       return res.status(404).json({
+        success: false,
         status: 'error',
         message: 'Ujian tidak ditemukan.',
       });
@@ -174,11 +242,90 @@ export async function startExam(req, res, next) {
     );
 
     res.status(201).json({
+      success: true,
       status: 'success',
       message: 'Sesi ujian berhasil dimulai.',
       data: {
         attempt: insertResult.rows[0],
+        exam: examCheck.rows[0],
       },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Memulai sesi pengerjaan Final Exam secara langsung
+ */
+export async function startFinalExam(req, res, next) {
+  try {
+    const finalExamRes = await query(
+      "SELECT id FROM exams WHERE type = 'final_exam' LIMIT 1"
+    );
+    if (finalExamRes.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        status: 'error',
+        message: 'Final Exam belum tersedia.',
+      });
+    }
+
+    req.params.id = finalExamRes.rows[0].id;
+    return startExam(req, res, next);
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Menyimpan draft pilihan jawaban sementara saat navigasi soal (Next/Prev)
+ * Endpoint: PUT /api/attempts/:attemptId/answers/:questionId
+ */
+export async function saveDraftAnswer(req, res, next) {
+  try {
+    const attemptId = parseInt(req.params.attemptId, 10);
+    const questionId = parseInt(req.params.questionId, 10);
+    const userId = req.user.id;
+    const { selected_option_id } = req.body;
+
+    // 1. Verifikasi attempt milik user & masih in_progress
+    const attemptRes = await query(
+      'SELECT id, exam_id, status FROM exam_attempts WHERE id = $1 AND user_id = $2',
+      [attemptId, userId]
+    );
+
+    if (attemptRes.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        status: 'error',
+        message: 'Sesi ujian tidak ditemukan atau bukan milik Anda.',
+      });
+    }
+
+    if (attemptRes.rows[0].status === 'completed') {
+      return res.status(400).json({
+        success: false,
+        status: 'error',
+        message: 'Sesi ujian ini telah diselesaikan, jawaban tidak dapat diubah.',
+      });
+    }
+
+    // 2. Simpan atau perbarui jawaban sementara di tabel exam_attempt_answers
+    const upsertRes = await query(
+      `INSERT INTO exam_attempt_answers (attempt_id, question_id, selected_option_id, answered_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (attempt_id, question_id)
+       DO UPDATE SET selected_option_id = EXCLUDED.selected_option_id, answered_at = NOW()
+       RETURNING id, attempt_id, question_id, selected_option_id, answered_at`,
+      [attemptId, questionId, selected_option_id || null]
+    );
+
+    res.status(200).json({
+      success: true,
+      status: 'success',
+      message: 'Jawaban sementara berhasil disimpan.',
+      data: upsertRes.rows[0],
     });
   } catch (err) {
     next(err);
@@ -190,12 +337,18 @@ export async function startExam(req, res, next) {
  */
 export async function submitExam(req, res, next) {
   try {
-    const examId = parseInt(req.params.id, 10);
+    const examId = req.params.id ? parseInt(req.params.id, 10) : null;
     const userId = req.user.id;
-    const { attempt_id, answers } = req.body; // answers: [{ question_id, selected_option_id }]
+    const attemptId = req.body.attempt_id
+      ? parseInt(req.body.attempt_id, 10)
+      : req.params.attemptId
+      ? parseInt(req.params.attemptId, 10)
+      : null;
+    const answers = req.body.answers; // array of { question_id, selected_option_id } (optional jika sudah disimpan via draft)
 
-    if (!attempt_id) {
+    if (!attemptId) {
       return res.status(400).json({
+        success: false,
         status: 'error',
         message: 'ID sesi pengerjaan (attempt_id) wajib disertakan.',
       });
@@ -203,26 +356,38 @@ export async function submitExam(req, res, next) {
 
     // 1. Verifikasi kepemilikan sesi pengerjaan
     const attemptCheck = await query(
-      'SELECT id, exam_id, status FROM exam_attempts WHERE id = $1 AND user_id = $2',
-      [attempt_id, userId]
+      `SELECT a.id, a.exam_id, a.status, a.started_at, e.duration_minutes, e.passing_score, e.title
+       FROM exam_attempts a
+       JOIN exams e ON e.id = a.exam_id
+       WHERE a.id = $1 AND a.user_id = $2`,
+      [attemptId, userId]
     );
 
     if (attemptCheck.rows.length === 0) {
       return res.status(404).json({
+        success: false,
         status: 'error',
         message: 'Sesi pengerjaan tidak ditemukan atau bukan milik Anda.',
       });
     }
 
     const currentAttempt = attemptCheck.rows[0];
+    const actualExamId = currentAttempt.exam_id;
+
     if (currentAttempt.status === 'completed') {
       return res.status(400).json({
+        success: false,
         status: 'error',
         message: 'Sesi ujian ini sudah pernah diselesaikan sebelumnya.',
       });
     }
 
-    // 2. Ambil seluruh kunci jawaban resmi dari database untuk ujian ini
+    // 2. Cek apakah ada batasan waktu ujian
+    const startedAt = new Date(currentAttempt.started_at).getTime();
+    const durationMs = currentAttempt.duration_minutes * 60 * 1000;
+    const isTimeout = durationMs > 0 && Date.now() > startedAt + durationMs + 300000; // toleransi 5 menit
+
+    // 3. Ambil seluruh kunci jawaban resmi dari database untuk ujian ini
     const officialQuestions = await query(
       `SELECT 
          q.id AS question_id, 
@@ -234,7 +399,7 @@ export async function submitExam(req, res, next) {
        FROM exam_questions q
        JOIN question_options o ON o.question_id = q.id AND o.is_correct = true
        WHERE q.exam_id = $1`,
-      [examId]
+      [actualExamId]
     );
 
     const questionMap = new Map();
@@ -244,26 +409,41 @@ export async function submitExam(req, res, next) {
     let correctCount = 0;
     const evaluations = [];
 
-    // Map jawaban mahasiswa
+    // Map jawaban mahasiswa dari body ATAU dari draft yang tersimpan di database
     const studentAnswersMap = new Map();
+
+    // Ambil draft tersimpan terlebih dahulu
+    const savedDrafts = await query(
+      'SELECT question_id, selected_option_id FROM exam_attempt_answers WHERE attempt_id = $1',
+      [attemptId]
+    );
+    savedDrafts.rows.forEach((row) => {
+      studentAnswersMap.set(row.question_id, row.selected_option_id);
+    });
+
+    // Override dengan answers array dari body jika disediakan
     if (Array.isArray(answers)) {
-      answers.forEach((ans) => studentAnswersMap.set(ans.question_id, ans.selected_option_id));
+      answers.forEach((ans) => {
+        studentAnswersMap.set(ans.question_id, ans.selected_option_id);
+      });
     }
 
-    // 3. Evaluasi setiap soal dan simpan ke database
+    // 4. Evaluasi setiap soal dan simpan ke database
     for (const [qId, official] of questionMap.entries()) {
       const selectedOptionId = studentAnswersMap.get(qId) || null;
       const isCorrect = selectedOptionId === official.correct_option_id;
 
       if (isCorrect) correctCount++;
 
-      // Simpan jawaban per soal ke database
+      // Simpan status koreksi jawaban ke database
       await query(
-        `INSERT INTO exam_attempt_answers (attempt_id, question_id, selected_option_id, is_correct)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO exam_attempt_answers (attempt_id, question_id, selected_option_id, is_correct, answered_at)
+         VALUES ($1, $2, $3, $4, NOW())
          ON CONFLICT (attempt_id, question_id) 
-         DO UPDATE SET selected_option_id = EXCLUDED.selected_option_id, is_correct = EXCLUDED.is_correct`,
-        [attempt_id, qId, selectedOptionId, isCorrect]
+         DO UPDATE SET selected_option_id = EXCLUDED.selected_option_id, 
+                       is_correct = EXCLUDED.is_correct,
+                       answered_at = NOW()`,
+        [attemptId, qId, selectedOptionId, isCorrect]
       );
 
       // Detail evaluasi untuk ditampilkan ke mahasiswa
@@ -279,10 +459,10 @@ export async function submitExam(req, res, next) {
       });
     }
 
-    // 4. Hitung skor akhir di server
+    // 5. Hitung skor akhir di server
     const score = totalQuestions > 0 ? parseFloat(((correctCount / totalQuestions) * 100).toFixed(2)) : 0;
 
-    // 5. Update attempt status
+    // 6. Update attempt status
     const updateResult = await query(
       `UPDATE exam_attempts
        SET status = 'completed',
@@ -292,22 +472,26 @@ export async function submitExam(req, res, next) {
            submitted_at = NOW()
        WHERE id = $4
        RETURNING id, user_id, exam_id, status, total_questions, correct_answers, score, started_at, submitted_at`,
-      [totalQuestions, correctCount, score, attempt_id]
+      [totalQuestions, correctCount, score, attemptId]
     );
 
-    // Ambil info passing score
-    const examInfo = await query('SELECT passing_score, title FROM exams WHERE id = $1', [examId]);
-    const passingScore = parseFloat(examInfo.rows[0]?.passing_score || 70);
+    const passingScore = parseFloat(currentAttempt.passing_score || 70);
     const passed = score >= passingScore;
 
     res.status(200).json({
+      success: true,
       status: 'success',
-      message: 'Ujian berhasil diselesaikan.',
+      message: isTimeout
+        ? 'Ujian diselesaikan otomatis karena batas waktu telah berakhir.'
+        : 'Ujian berhasil diselesaikan.',
       data: {
         attempt: updateResult.rows[0],
-        exam_title: examInfo.rows[0]?.title,
+        exam_title: currentAttempt.title,
         passed,
         passing_score: passingScore,
+        score,
+        total_questions: totalQuestions,
+        correct_answers: correctCount,
         evaluations, // Hasil tinjauan jawaban sesuai HTA (Evaluasi Jawaban)
       },
     });
@@ -318,6 +502,7 @@ export async function submitExam(req, res, next) {
 
 /**
  * Mengambil riwayat ujian yang telah diselesaikan mahasiswa saat ini
+ * Endpoint: GET /api/exams/history/my & GET /api/results
  */
 export async function getMyExamHistory(req, res, next) {
   try {
@@ -345,6 +530,7 @@ export async function getMyExamHistory(req, res, next) {
     );
 
     res.status(200).json({
+      success: true,
       status: 'success',
       count: result.rowCount,
       data: result.rows,
@@ -356,10 +542,11 @@ export async function getMyExamHistory(req, res, next) {
 
 /**
  * Mengambil detail evaluasi hasil ujian masa lalu milik mahasiswa
+ * Endpoint: GET /api/exams/attempts/:attemptId & GET /api/results/:resultId
  */
 export async function getAttemptDetails(req, res, next) {
   try {
-    const attemptId = parseInt(req.params.attemptId, 10);
+    const attemptId = parseInt(req.params.attemptId || req.params.resultId, 10);
     const userId = req.user.id;
 
     const attemptResult = await query(
@@ -374,6 +561,7 @@ export async function getAttemptDetails(req, res, next) {
 
     if (attemptResult.rows.length === 0) {
       return res.status(404).json({
+        success: false,
         status: 'error',
         message: 'Hasil pengerjaan tidak ditemukan atau Anda tidak memiliki akses.',
       });
@@ -404,10 +592,160 @@ export async function getAttemptDetails(req, res, next) {
     );
 
     res.status(200).json({
+      success: true,
       status: 'success',
       data: {
         attempt,
         evaluations: answersResult.rows,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Mengambil seluruh rekap nilai untuk ekspor PDF / Unduh Transkrip Nilai RPLearn
+ * Sesuai mockup layar 10: "Hasil Belajar & Sertifikasi / Unduh Transkrip Nilai (PDF)"
+ * Endpoint: GET /api/results/export/pdf-data
+ */
+export async function getGradeReportPDFData(req, res, next) {
+  try {
+    const userId = req.user.id;
+
+    // 1. Ambil data profil mahasiswa
+    const userRes = await query(
+      'SELECT id, name, email, avatar_url, study_start_date, study_end_date FROM users WHERE id = $1',
+      [userId]
+    );
+
+    if (userRes.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        status: 'error',
+        message: 'Data pengguna tidak ditemukan.',
+      });
+    }
+
+    const user = userRes.rows[0];
+
+    // 2. Ambil nilai terbaik untuk setiap modul pertemuan (1–12)
+    const modulesRes = await query(
+      `SELECT 
+         m.id AS meeting_id,
+         m.meeting_number,
+         m.title AS module_title,
+         e.id AS exam_id,
+         e.title AS exam_title,
+         e.passing_score,
+         COALESCE(MAX(a.score), NULL) AS best_score,
+         BOOL_OR(a.score >= e.passing_score) AS is_passed,
+         MAX(a.submitted_at) AS last_completed_at
+       FROM meetings m
+       LEFT JOIN exams e ON e.meeting_id = m.id
+       LEFT JOIN exam_attempts a ON a.exam_id = e.id AND a.user_id = $1 AND a.status = 'completed'
+       GROUP BY m.id, m.meeting_number, m.title, e.id, e.title, e.passing_score
+       ORDER BY m.meeting_number ASC`,
+      [userId]
+    );
+
+    // 3. Ambil data Final Exam
+    const finalExamRes = await query(
+      `SELECT 
+         e.id AS exam_id,
+         e.title AS exam_title,
+         e.passing_score,
+         COALESCE(MAX(a.score), NULL) AS best_score,
+         BOOL_OR(a.score >= e.passing_score) AS is_passed,
+         MAX(a.submitted_at) AS last_completed_at
+       FROM exams e
+       LEFT JOIN exam_attempts a ON a.exam_id = e.id AND a.user_id = $1 AND a.status = 'completed'
+       WHERE e.type = 'final_exam'
+       GROUP BY e.id, e.title, e.passing_score`,
+      [userId]
+    );
+
+    const finalExam = finalExamRes.rows[0] || null;
+
+    // 4. Kalkulasi statistik
+    let totalScore = 0;
+    let countedExams = 0;
+    let completedModulesCount = 0;
+
+    const moduleItems = modulesRes.rows.map((row) => {
+      const scoreNum = row.best_score !== null ? parseFloat(row.best_score) : null;
+      if (scoreNum !== null) {
+        totalScore += scoreNum;
+        countedExams++;
+      }
+      if (row.is_passed) {
+        completedModulesCount++;
+      }
+
+      return {
+        meeting_number: row.meeting_number,
+        title: row.module_title,
+        exam_id: row.exam_id,
+        score: scoreNum,
+        passing_score: parseFloat(row.passing_score || 70),
+        status: row.is_passed ? 'Lulus' : scoreNum !== null ? 'Perlu Remedial' : 'Belum Dikerjakan',
+        completed_at: row.last_completed_at,
+      };
+    });
+
+    const finalScore = finalExam && finalExam.best_score !== null ? parseFloat(finalExam.best_score) : null;
+    if (finalScore !== null) {
+      totalScore += finalScore;
+      countedExams++;
+    }
+
+    const averageScore = countedExams > 0 ? parseFloat((totalScore / countedExams).toFixed(2)) : 0;
+
+    // Tentukan predikat akademik
+    let gpaPredicate = 'Belum Ada Predikat';
+    if (averageScore >= 85) gpaPredicate = 'A (Sangat Memuaskan)';
+    else if (averageScore >= 75) gpaPredicate = 'B (Memuaskan)';
+    else if (averageScore >= 60) gpaPredicate = 'C (Cukup)';
+    else if (averageScore > 0) gpaPredicate = 'D (Kurang)';
+
+    const isCertified = completedModulesCount >= 10 && finalExam?.is_passed === true;
+
+    res.status(200).json({
+      success: true,
+      status: 'success',
+      message: 'Data rekap nilai dan transkrip berhasil dimuat.',
+      data: {
+        document_title: 'Transkrip Nilai Akademik RPLearn',
+        generated_at: new Date().toISOString(),
+        student: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          student_code: `RPL-${String(user.id).padStart(4, '0')}`,
+          avatar_url: user.avatar_url,
+          study_start_date: user.study_start_date,
+          study_end_date: user.study_end_date,
+        },
+        modules: moduleItems,
+        final_exam: finalExam
+          ? {
+              exam_id: finalExam.exam_id,
+              title: finalExam.exam_title,
+              score: finalScore,
+              passing_score: parseFloat(finalExam.passing_score || 75),
+              status: finalExam.is_passed ? 'Lulus' : finalScore !== null ? 'Perlu Remedial' : 'Belum Dikerjakan',
+              completed_at: finalExam.last_completed_at,
+            }
+          : null,
+        statistics: {
+          total_modules: modulesRes.rows.length,
+          completed_modules: completedModulesCount,
+          counted_exams: countedExams,
+          average_score: averageScore,
+          gpa_predicate: gpaPredicate,
+          is_certified: isCertified,
+          certificate_id: isCertified ? `CERT-RPL-${new Date().getFullYear()}-${String(user.id).padStart(4, '0')}` : null,
+        },
       },
     });
   } catch (err) {

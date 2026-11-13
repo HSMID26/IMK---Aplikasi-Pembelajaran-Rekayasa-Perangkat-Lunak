@@ -10,6 +10,7 @@ export async function register(req, res, next) {
     // 1. Validasi Input Dasar
     if (!name || typeof name !== 'string' || name.trim().length < 2) {
       return res.status(400).json({
+        success: false,
         status: 'error',
         message: 'Nama lengkap wajib diisi (minimal 2 karakter).',
       });
@@ -17,6 +18,7 @@ export async function register(req, res, next) {
 
     if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({
+        success: false,
         status: 'error',
         message: 'Format email tidak valid.',
       });
@@ -24,6 +26,7 @@ export async function register(req, res, next) {
 
     if (!password || typeof password !== 'string' || password.length < 6) {
       return res.status(400).json({
+        success: false,
         status: 'error',
         message: 'Kata sandi wajib diisi (minimal 6 karakter).',
       });
@@ -35,6 +38,7 @@ export async function register(req, res, next) {
     const existingUser = await query('SELECT id FROM users WHERE email = $1', [normalizedEmail]);
     if (existingUser.rows.length > 0) {
       return res.status(409).json({
+        success: false,
         status: 'error',
         message: 'Email sudah terdaftar. Silakan gunakan email lain atau login.',
       });
@@ -62,6 +66,7 @@ export async function register(req, res, next) {
     );
 
     res.status(201).json({
+      success: true,
       status: 'success',
       message: 'Registrasi akun RPLearn berhasil.',
       data: {
@@ -80,6 +85,7 @@ export async function login(req, res, next) {
 
     if (!email || !password) {
       return res.status(400).json({
+        success: false,
         status: 'error',
         message: 'Email dan kata sandi wajib diisi.',
       });
@@ -89,12 +95,13 @@ export async function login(req, res, next) {
 
     // 1. Cari pengguna berdasarkan email
     const userResult = await query(
-      'SELECT id, name, email, password_hash, role, created_at FROM users WHERE email = $1',
+      'SELECT id, name, email, password_hash, role, avatar_url, study_start_date, study_end_date, created_at FROM users WHERE email = $1',
       [normalizedEmail]
     );
 
     if (userResult.rows.length === 0) {
       return res.status(401).json({
+        success: false,
         status: 'error',
         message: 'Email atau kata sandi tidak sesuai.',
       });
@@ -106,6 +113,7 @@ export async function login(req, res, next) {
     const isPasswordValid = await bcrypt.compare(password, user.password_hash);
     if (!isPasswordValid) {
       return res.status(401).json({
+        success: false,
         status: 'error',
         message: 'Email atau kata sandi tidak sesuai.',
       });
@@ -122,6 +130,7 @@ export async function login(req, res, next) {
     delete user.password_hash;
 
     res.status(200).json({
+      success: true,
       status: 'success',
       message: 'Login berhasil.',
       data: {
@@ -138,24 +147,78 @@ export async function getProfile(req, res, next) {
   try {
     const userId = req.user.id;
     const result = await query(
-      'SELECT id, name, email, role, created_at FROM users WHERE id = $1',
+      'SELECT id, name, email, role, avatar_url, study_start_date, study_end_date, created_at FROM users WHERE id = $1',
       [userId]
     );
 
     if (result.rows.length === 0) {
       return res.status(404).json({
+        success: false,
         status: 'error',
         message: 'Data pengguna tidak ditemukan.',
       });
     }
 
+    const user = result.rows[0];
+
     res.status(200).json({
+      success: true,
       status: 'success',
       data: {
-        user: result.rows[0],
+        ...user,
+        user,
       },
     });
   } catch (err) {
     next(err);
   }
+}
+
+export async function updateProfile(req, res, next) {
+  try {
+    const userId = req.user.id;
+    const { name, avatar_url, study_start_date, study_end_date } = req.body;
+
+    if (!name || typeof name !== 'string' || name.trim().length < 2) {
+      return res.status(400).json({
+        success: false,
+        status: 'error',
+        message: 'Nama lengkap wajib diisi (minimal 2 karakter).',
+      });
+    }
+
+    const result = await query(
+      `UPDATE users 
+       SET name = $1, 
+           avatar_url = COALESCE($2, avatar_url),
+           study_start_date = COALESCE($3, study_start_date),
+           study_end_date = COALESCE($4, study_end_date),
+           updated_at = NOW() 
+       WHERE id = $5 
+       RETURNING id, name, email, role, avatar_url, study_start_date, study_end_date, updated_at`,
+      [name.trim(), avatar_url || null, study_start_date || null, study_end_date || null, userId]
+    );
+
+    const updatedUser = result.rows[0];
+
+    res.status(200).json({
+      success: true,
+      status: 'success',
+      message: 'Profil berhasil diperbarui.',
+      data: {
+        ...updatedUser,
+        user: updatedUser,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function logout(req, res) {
+  res.status(200).json({
+    success: true,
+    status: 'success',
+    message: 'Logout berhasil. Sesi pengguna telah diakhiri.',
+  });
 }
