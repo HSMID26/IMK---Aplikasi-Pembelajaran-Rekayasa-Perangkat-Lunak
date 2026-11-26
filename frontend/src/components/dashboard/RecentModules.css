@@ -1,0 +1,121 @@
+.dashboard-recent-panel .dashboard-panel-heading {
+  margin-bottom: 6px;
+}
+
+.dashboard-recent-panel .dashboard-panel-heading button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  padding: 3px 0;
+  background: transparent;
+  color: #0c72f8;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.dashboard-recent-panel .dashboard-panel-heading button span {
+  font-size: 16px;
+}
+
+.dashboard-recent-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-recent-item {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 22px minmax(0, 1fr) auto 10px;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  border-top: 1px solid #eff3f9;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.dashboard-recent-item:hover {
+  background: #f5f9ff;
+}
+
+.dashboard-recent-number {
+  display: grid;
+  width: 19px;
+  height: 19px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e7f1ff;
+  color: #3382f4;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.dashboard-recent-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.dashboard-recent-copy strong {
+  overflow: hidden;
+  color: #4b6690;
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-recent-copy span {
+  overflow: hidden;
+  color: #93a4bd;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-recent-item time {
+  color: #96a6bd;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.dashboard-recent-chevron {
+  color: #99abc4;
+  font-size: 17px;
+}
+
+.dashboard-recent-empty {
+  margin: 0;
+  border-top: 1px solid #eff3f9;
+  padding: 20px 4px;
+  color: #8a9db9;
+  font-size: 12px;
+  text-align: center;
+}
+
+.dashboard-recent-panel button:focus-visible {
+  outline: 2px solid #287df1;
+  outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  .dashboard-recent-item {
+    grid-template-columns: 22px minmax(0, 1fr) 10px;
+  }
+
+  .dashboard-recent-item time {
+    display: none;
+  }
+}

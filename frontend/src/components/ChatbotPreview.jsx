@@ -22,7 +22,7 @@ export default function ChatbotPreview({ isDbConnected }) {
 
     try {
       // Pastikan ada auth token sementara demo jika belum login
-      if (!localStorage.getItem('rplearn_token')) {
+      if (!sessionStorage.getItem('rplearn_token')) {
         // Login default student
         await api.login('mahasiswa@rplearn.ac.id', 'password123');
       }

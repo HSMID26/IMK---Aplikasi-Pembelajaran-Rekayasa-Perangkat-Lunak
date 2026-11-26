@@ -1,0 +1,142 @@
+.login-page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  overflow: hidden;
+  padding: 32px;
+  background: #f3f8ff;
+  color: #173a78;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+.login-decoration {
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  background: #deebff;
+}
+
+.login-decoration--top {
+  top: -105px;
+  left: -90px;
+  width: 180px;
+  height: 180px;
+}
+
+.login-decoration--right {
+  top: 24%;
+  right: 3%;
+  width: 32px;
+  height: 32px;
+}
+
+.login-decoration--bottom {
+  right: -80px;
+  bottom: -180px;
+  width: 280px;
+  height: 280px;
+}
+
+.login-card {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(940px, 100%);
+  min-height: 500px;
+  overflow: hidden;
+  border: 1px solid #e2edff;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 16px 48px rgb(34 83 145 / 5%);
+}
+
+.login-brand-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 48px 32px 28px;
+  background: #f6faff;
+  text-align: center;
+}
+
+.login-brand {
+  display: block;
+  line-height: 0;
+  text-decoration: none;
+}
+
+.login-brand-logo {
+  display: block;
+  width: 220px;
+  height: 76px;
+  object-fit: cover;
+  object-position: center;
+  mix-blend-mode: multiply;
+}
+
+.login-tagline {
+  margin: 6px 0 0;
+  color: #7185a6;
+  font-size: 12px;
+}
+
+.login-mascot {
+  display: block;
+  width: min(230px, 82%);
+  height: 292px;
+  margin-top: 12px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
+.login-form-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 44px 48px;
+}
+
+@media (max-width: 700px) {
+  .login-page {
+    padding: 20px;
+  }
+
+  .login-card {
+    grid-template-columns: 1fr;
+    width: min(430px, 100%);
+    min-height: 0;
+    border-radius: 12px;
+  }
+
+  .login-brand-panel {
+    padding: 24px 20px 10px;
+  }
+
+  .login-brand-logo {
+    width: 195px;
+    height: 67px;
+  }
+
+  .login-mascot {
+    width: 135px;
+    height: 145px;
+    margin-top: 8px;
+  }
+
+  .login-form-panel {
+    padding: 16px 28px 30px;
+  }
+}
+
+@media (max-width: 380px) {
+  .login-page {
+    padding: 12px;
+  }
+
+  .login-form-panel {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+}

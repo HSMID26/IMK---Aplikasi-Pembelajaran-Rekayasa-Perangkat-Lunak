@@ -1,7 +1,7 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
 
 function getAuthHeader() {
-  const token = localStorage.getItem('rplearn_token');
+  const token = sessionStorage.getItem('rplearn_token');
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -22,7 +22,7 @@ export const api = {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Registrasi gagal');
-    if (data.data?.token) localStorage.setItem('rplearn_token', data.data.token);
+    if (data.data?.token) sessionStorage.setItem('rplearn_token', data.data.token);
     return data;
   },
 
@@ -34,7 +34,19 @@ export const api = {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'Login gagal');
-    if (data.data?.token) localStorage.setItem('rplearn_token', data.data.token);
+    if (data.data?.token) sessionStorage.setItem('rplearn_token', data.data.token);
+    return data;
+  },
+
+  async googleLogin(accessToken) {
+    const res = await fetch(`${API_BASE}/auth/oauth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ access_token: accessToken }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Login Google gagal');
+    if (data.data?.token) sessionStorage.setItem('rplearn_token', data.data.token);
     return data;
   },
 
@@ -46,17 +58,60 @@ export const api = {
     return res.json();
   },
 
+  async updateProfile(profile) {
+    const res = await fetch(`${API_BASE}/auth/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify(profile),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Gagal memperbarui profil');
+    return data;
+  },
+
+  async getDashboardSummary() {
+    const res = await fetch(`${API_BASE}/dashboard`, {
+      headers: { ...getAuthHeader() },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Gagal memuat ringkasan dashboard');
+    return data;
+  },
+
   // 3. Materi RPL (Task 3: 12 Pertemuan)
   async getMeetings() {
-    const res = await fetch(`${API_BASE}/meetings`);
+    const res = await fetch(`${API_BASE}/meetings`, {
+      headers: { ...getAuthHeader() },
+    });
     if (!res.ok) throw new Error('Gagal memuat materi pertemuan RPL');
     return res.json();
   },
 
   async getMeetingDetail(meetingNumber) {
-    const res = await fetch(`${API_BASE}/meetings/${meetingNumber}`);
+    const res = await fetch(`${API_BASE}/meetings/${meetingNumber}`, {
+      headers: { ...getAuthHeader() },
+    });
     if (!res.ok) throw new Error('Gagal memuat detail pertemuan');
     return res.json();
+  },
+
+  async getSubmaterialDetail(submaterialId) {
+    const res = await fetch(`${API_BASE}/submaterials/${submaterialId}`, {
+      headers: { ...getAuthHeader() },
+    });
+    if (!res.ok) throw new Error('Gagal memuat detail submateri');
+    return res.json();
+  },
+
+  async markProgress(submaterialId) {
+    const res = await fetch(`${API_BASE}/progress`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify({ submaterial_id: submaterialId }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Gagal menyimpan progres');
+    return data;
   },
 
   // 4. Latihan dan Evaluasi (Task 4: Exam Check & Final Exam)
@@ -64,6 +119,33 @@ export const api = {
     const res = await fetch(`${API_BASE}/exams`);
     if (!res.ok) throw new Error('Gagal memuat daftar ujian');
     return res.json();
+  },
+
+  async getExamHistory() {
+    const res = await fetch(`${API_BASE}/exams/history/my`, {
+      headers: { ...getAuthHeader() },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Gagal memuat riwayat ujian');
+    return data;
+  },
+
+  async getGradeReportPDFData() {
+    const res = await fetch(`${API_BASE}/results/export/pdf-data`, {
+      headers: { ...getAuthHeader() },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Gagal memuat transkrip nilai');
+    return data;
+  },
+
+  async getExamAttempt(attemptId) {
+    const res = await fetch(`${API_BASE}/exams/attempts/${attemptId}`, {
+      headers: { ...getAuthHeader() },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Gagal memuat hasil ujian');
+    return data;
   },
 
   async getExamQuestions(examId) {

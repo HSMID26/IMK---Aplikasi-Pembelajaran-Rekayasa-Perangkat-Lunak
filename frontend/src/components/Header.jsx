@@ -1,13 +1,11 @@
-import reactLogo from '../assets/react.svg';
-import viteLogo from '../assets/vite.svg';
+import mascot from '../assets/login-mascot.png';
 
-export default function Header({ onRefresh, loading }) {
+export default function Header({ onRefresh, loading, onLogout }) {
   return (
     <header className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
       <div className="flex items-center gap-4 text-left">
         <div className="flex gap-2 items-center bg-indigo-50 p-2.5 rounded-xl border border-indigo-100">
-          <img src={viteLogo} alt="Vite Logo" className="w-8 h-8 object-contain" />
-          <img src={reactLogo} alt="React Logo" className="w-8 h-8 object-contain" />
+        <img src={mascot} alt="Maskot RPLearn" className="w-10 h-10 object-contain mix-blend-multiply" />
         </div>
         <div>
           <div className="flex items-center gap-2">
@@ -21,13 +19,23 @@ export default function Header({ onRefresh, loading }) {
           </p>
         </div>
       </div>
-      <button
-        onClick={onRefresh}
-        disabled={loading}
-        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 active:scale-95 text-white rounded-lg text-sm font-medium transition cursor-pointer flex items-center gap-2"
-      >
-        <span>🔄</span> {loading ? 'Memuat...' : 'Segarkan Data'}
-      </button>
+      <div className="flex items-center gap-2">
+        <button
+          onClick={onRefresh}
+          disabled={loading}
+          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 active:scale-95 text-white rounded-lg text-sm font-medium transition cursor-pointer flex items-center gap-2"
+        >
+          <span>🔄</span> {loading ? 'Memuat...' : 'Segarkan Data'}
+        </button>
+        {onLogout && (
+          <button
+            onClick={onLogout}
+            className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-sm font-medium transition cursor-pointer"
+          >
+            Keluar
+          </button>
+        )}
+      </div>
     </header>
   );
 }

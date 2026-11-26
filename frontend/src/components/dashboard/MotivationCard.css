@@ -1,0 +1,88 @@
+.dashboard-motivation {
+  position: relative;
+  display: flex;
+  min-height: 124px;
+  align-items: center;
+  gap: 14px;
+  overflow: hidden;
+  border: 1px solid #e3edff;
+  border-radius: 10px;
+  padding: 16px;
+  background: linear-gradient(115deg, #eaf3ff, #dceaff);
+  box-shadow: var(--dashboard-shadow-card);
+}
+
+.dashboard-motivation::after {
+  position: absolute;
+  right: -20px;
+  bottom: -58px;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 30%);
+  content: "";
+}
+
+.dashboard-motivation-trophy {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  place-items: center;
+  border: 1px solid rgb(104 161 244 / 20%);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 45%);
+  color: #438dff;
+  box-shadow: var(--dashboard-shadow-inset);
+}
+
+.dashboard-motivation-trophy svg {
+  width: 35px;
+  height: 35px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.dashboard-motivation-copy {
+  position: relative;
+  z-index: 1;
+}
+
+.dashboard-motivation-copy h2 {
+  margin: 0 0 5px;
+  color: #2c5b9c;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dashboard-motivation-copy p {
+  max-width: 190px;
+  margin: 0;
+  color: #7189ad;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.dashboard-motivation-copy button {
+  margin-top: 8px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #0c72f8;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dashboard-motivation-copy button span {
+  margin-left: 3px;
+}
+
+.dashboard-motivation-copy button:focus-visible {
+  outline: 2px solid #287df1;
+  outline-offset: 3px;
+}
