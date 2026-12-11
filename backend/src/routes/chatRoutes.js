@@ -6,16 +6,18 @@ import {
   getConversationById,
   deleteConversation,
 } from '../controllers/chatController.js';
-import { authenticateToken } from '../middleware/auth.js';
+import { authenticateToken, requireActiveAccount } from '../middleware/auth.js';
 
 const router = Router();
 
-// Semua fitur AI Chatbot memerlukan autentikasi mahasiswa
-router.post('/chat/messages', authenticateToken, sendMessage);
-router.post('/chat/conversations', authenticateToken, createConversation);
-router.post('/chat/conversations/:id/messages', authenticateToken, sendMessage);
-router.get('/chat/conversations', authenticateToken, getConversations);
-router.get('/chat/conversations/:id', authenticateToken, getConversationById);
-router.delete('/chat/conversations/:id', authenticateToken, deleteConversation);
+// Semua fitur AI Chatbot RantAI memerlukan autentikasi & akun aktif (Pelajar maupun Mentor)
+router.use(authenticateToken, requireActiveAccount);
+
+router.post('/chat/messages', sendMessage);
+router.post('/chat/conversations', createConversation);
+router.post('/chat/conversations/:id/messages', sendMessage);
+router.get('/chat/conversations', getConversations);
+router.get('/chat/conversations/:id', getConversationById);
+router.delete('/chat/conversations/:id', deleteConversation);
 
 export default router;

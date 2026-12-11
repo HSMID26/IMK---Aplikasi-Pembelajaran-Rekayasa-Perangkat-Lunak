@@ -20,6 +20,30 @@ export const env = {
   JWT_SECRET: process.env.JWT_SECRET || 'rplearn_fallback_secret_key_change_in_production',
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
   AI_API_KEY: process.env.AI_API_KEY || null,
+
+  // Verification, OTP & Invitation settings
+  EMAIL_TOKEN_TTL_MINUTES: parseInt(process.env.EMAIL_TOKEN_TTL_MINUTES, 10) || 60,
+  OTP_TTL_MINUTES: parseInt(process.env.OTP_TTL_MINUTES, 10) || 10,
+  OTP_MAX_ATTEMPTS: parseInt(process.env.OTP_MAX_ATTEMPTS, 10) || 5,
+  INVITATION_DEFAULT_TTL_DAYS: parseInt(process.env.INVITATION_DEFAULT_TTL_DAYS, 10) || 7,
+
+  // Notification provider abstraction (SMTP / WhatsApp / SMS)
+  EMAIL_PROVIDER: process.env.EMAIL_PROVIDER || 'console',
+  SMTP_HOST: process.env.SMTP_HOST || '',
+  SMTP_PORT: parseInt(process.env.SMTP_PORT, 10) || 587,
+  SMTP_USER: process.env.SMTP_USER || '',
+  SMTP_PASS: process.env.SMTP_PASS || '',
+  SMTP_FROM: process.env.SMTP_FROM || 'no-reply@rplearn.ac.id',
+
+  SMS_PROVIDER: process.env.SMS_PROVIDER || 'console',
+  SMS_API_URL: process.env.SMS_API_URL || '',
+  SMS_API_KEY: process.env.SMS_API_KEY || '',
+
+  // Private storage directory for sensitive identity documents (outside public webroot)
+  PRIVATE_UPLOAD_DIR: process.env.PRIVATE_UPLOAD_DIR
+    ? path.resolve(process.env.PRIVATE_UPLOAD_DIR)
+    : path.resolve(__dirname, '../../storage/private/identity-documents'),
+  MAX_IDENTITY_DOC_SIZE_MB: parseInt(process.env.MAX_IDENTITY_DOC_SIZE_MB, 10) || 5,
 };
 
 // Validasi environment penting saat startup

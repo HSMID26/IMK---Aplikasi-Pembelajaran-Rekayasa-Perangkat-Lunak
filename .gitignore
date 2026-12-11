@@ -74,3 +74,10 @@ desktop.ini
 *.ntvs*
 *.njsproj
 *.sln
+
+# 8. Dokumentasi Markdown Lokal (kecuali README)
+*.md
+**/*.md
+!README.md
+!frontend/README.md
+

@@ -7,18 +7,23 @@ import {
   getUserProgress,
   getProgressSummary,
 } from '../controllers/materialController.js';
-import { authenticateToken, optionalAuth } from '../middleware/auth.js';
+import {
+  authenticateToken,
+  optionalAuth,
+  requireActiveAccount,
+  requireRole,
+} from '../middleware/auth.js';
 
 const router = Router();
 
-// Endpoint publik / semi-publik (mendukung optional auth agar menyertakan status penyelesaian user)
+// Endpoint materi bacaan (dapat diakses oleh Pelajar maupun Mentor aktif)
 router.get('/meetings', optionalAuth, getMeetings);
 router.get('/meetings/:meetingNumber', optionalAuth, getMeetingByNumber);
 router.get('/submaterials/:id', optionalAuth, getSubmaterialById);
 
-// Endpoint pelacakan progres belajar mahasiswa (Wajib Login)
-router.post('/progress', authenticateToken, markProgress);
-router.get('/progress', authenticateToken, getUserProgress);
-router.get('/progress/summary', authenticateToken, getProgressSummary);
+// Endpoint pelacakan progres belajar (Hanya Pelajar aktif)
+router.post('/progress', authenticateToken, requireActiveAccount, requireRole('student'), markProgress);
+router.get('/progress', authenticateToken, requireActiveAccount, requireRole('student'), getUserProgress);
+router.get('/progress/summary', authenticateToken, requireActiveAccount, requireRole('student'), getProgressSummary);
 
 export default router;
