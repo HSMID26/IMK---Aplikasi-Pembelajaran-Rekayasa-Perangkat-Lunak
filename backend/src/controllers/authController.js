@@ -19,6 +19,10 @@ import {
   lockInvitationForRegistration,
   markInvitationUsed,
 } from '../services/invitationService.js';
+import { sha256, generateSecureToken } from '../services/cryptoService.js';
+import { sendPasswordResetEmail } from '../services/notificationService.js';
+import { notifyStudentJoinedInvitation } from '../services/notificationEventService.js';
+import { authenticateWithGoogleToken, isGoogleOAuthConfigured } from '../services/googleAuthService.js';
 
 function mapUniqueConstraintError(err) {
   const constraint = err.constraint || '';
@@ -404,6 +408,12 @@ export async function registerStudentSchool(req, res, next) {
     // 4. Tandai undangan telah digunakan secara atomik
     await markInvitationUsed(client, invitation.id, user.id);
 
+    // 4b. Buat notifikasi ke Mentor & sambutan ke Pelajar secara atomik
+    await notifyStudentJoinedInvitation(
+      { mentorId: invitation.mentor_id, studentId: user.id, studentName: user.name, invitationId: invitation.id },
+      client
+    );
+
     // 5. Kirim email verifikasi
     const emailVerif = await issueEmailVerification(user, client);
 
@@ -523,6 +533,10 @@ export async function registerStudentUniversity(req, res, next) {
     );
 
     await markInvitationUsed(client, invitation.id, user.id);
+    await notifyStudentJoinedInvitation(
+      { mentorId: invitation.mentor_id, studentId: user.id, studentName: user.name, invitationId: invitation.id },
+      client
+    );
     const emailVerif = await issueEmailVerification(user, client);
 
     await client.query('COMMIT');
@@ -1049,4 +1063,199 @@ export async function logout(req, res) {
     status: 'success',
     message: 'Logout berhasil. Sesi pengguna telah diakhiri.',
   });
+}
+
+/**
+ * Permintaan Reset Password ("Lupa password?" di Figma Login)
+ * POST /api/auth/forgot-password
+ * Anti-enumeration: selalu mengembalikan 200 dengan pesan generik agar email terdaftar tidak terbongkar
+ */
+export async function forgotPassword(req, res, next) {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        success: false,
+        status: 'error',
+        message: 'Format email tidak valid.',
+      });
+    }
+
+    const userRes = await query('SELECT id, name, email FROM users WHERE email = $1', [email]);
+
+    if (userRes.rows.length > 0) {
+      const user = userRes.rows[0];
+      // Invalidasi token reset lama yang belum terpakai
+      await query(
+        'UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL',
+        [user.id]
+      );
+
+      const rawToken = generateSecureToken(32);
+      const tokenHash = sha256(rawToken);
+      const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 menit
+
+      await query(
+        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+         VALUES ($1, $2, $3)`,
+        [user.id, tokenHash, expiresAt]
+      );
+
+      await sendPasswordResetEmail({
+        to: user.email,
+        name: user.name,
+        token: rawToken,
+        expiresAt,
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      status: 'success',
+      message: 'Jika email terdaftar, tautan reset password telah dikirim ke alamat email tersebut.',
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Eksekusi Reset Password menggunakan token single-use
+ * POST /api/auth/reset-password
+ */
+export async function resetPassword(req, res, next) {
+  const { token, new_password, confirm_password } = req.body || {};
+
+  if (!token || typeof token !== 'string' || token.trim().length < 16) {
+    return res.status(400).json({
+      success: false,
+      status: 'error',
+      message: 'Token reset password tidak valid.',
+    });
+  }
+  if (!new_password || typeof new_password !== 'string' || new_password.length < 8) {
+    return res.status(400).json({
+      success: false,
+      status: 'error',
+      message: 'Password baru minimal 8 karakter.',
+    });
+  }
+  if (new_password !== confirm_password) {
+    return res.status(400).json({
+      success: false,
+      status: 'error',
+      message: 'Konfirmasi password baru tidak cocok.',
+    });
+  }
+
+  const tokenHash = sha256(token.trim());
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const tokenRes = await client.query(
+      `SELECT id, user_id, expires_at, used_at
+       FROM password_reset_tokens
+       WHERE token_hash = $1
+       FOR UPDATE`,
+      [tokenHash]
+    );
+
+    if (tokenRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        success: false,
+        status: 'error',
+        message: 'Token reset password tidak ditemukan atau tidak valid.',
+      });
+    }
+
+    const record = tokenRes.rows[0];
+    if (record.used_at) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        success: false,
+        status: 'error',
+        message: 'Token reset password sudah pernah digunakan.',
+      });
+    }
+
+    if (new Date(record.expires_at).getTime() < Date.now()) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        success: false,
+        status: 'error',
+        message: 'Token reset password telah kedaluwarsa.',
+      });
+    }
+
+    const nextHash = await bcrypt.hash(new_password, 10);
+    await client.query('UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2', [
+      nextHash,
+      record.user_id,
+    ]);
+    await client.query('UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1', [record.id]);
+
+    await client.query('COMMIT');
+
+    res.status(200).json({
+      success: true,
+      status: 'success',
+      message: 'Password berhasil direset. Silakan login menggunakan password baru Anda.',
+    });
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // ignore
+    }
+    next(err);
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Status konfigurasi Google OAuth (tanpa membocorkan client secret)
+ * GET /api/auth/google/config
+ */
+export function getGoogleAuthConfig(req, res) {
+  res.status(200).json({
+    success: true,
+    status: 'success',
+    data: {
+      configured: isGoogleOAuthConfigured(),
+    },
+  });
+}
+
+/**
+ * Login / Account Linking dengan Google OAuth 2.0 / OpenID Connect
+ * POST /api/auth/google
+ * Body: { "id_token": "<Google ID Token>" }
+ */
+export async function loginWithGoogle(req, res, next) {
+  try {
+    const { id_token } = req.body || {};
+    const result = await authenticateWithGoogleToken(id_token);
+
+    res.status(200).json({
+      success: true,
+      status: 'success',
+      message: result.account_linked
+        ? 'Login dengan Google berhasil dan akun telah ditautkan.'
+        : 'Login dengan Google berhasil.',
+      data: result,
+    });
+  } catch (err) {
+    if (err.status) {
+      return res.status(err.status).json({
+        success: false,
+        status: 'error',
+        message: err.message,
+      });
+    }
+    next(err);
+  }
 }

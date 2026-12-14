@@ -14,6 +14,10 @@ import {
   verifyPhone,
   resendOtp,
   changePassword,
+  forgotPassword,
+  resetPassword,
+  getGoogleAuthConfig,
+  loginWithGoogle,
 } from '../controllers/authController.js';
 import { authenticateToken, requireActiveAccount } from '../middleware/auth.js';
 import { uploadIdentityDocument } from '../middleware/upload.js';
@@ -48,15 +52,19 @@ router.post('/register/student/university', registerStudentUniversity);
 
 // Autentikasi & Sesi
 router.post('/login', authRateLimiter, login);
+router.get('/google/config', getGoogleAuthConfig);
+router.post('/google', authRateLimiter, loginWithGoogle);
 router.post('/logout', authenticateToken, logout);
 router.get('/me', authenticateToken, getProfile);
 router.put('/profile', authenticateToken, requireActiveAccount, updateProfile);
 router.post('/change-password', authenticateToken, requireActiveAccount, changePassword);
 
-// Verifikasi Email & OTP Telepon
+// Verifikasi Email, OTP Telepon & Reset Password
 router.post('/verify-email', verifyEmail);
 router.post('/resend-verification', verificationResendLimiter, resendVerification);
 router.post('/verify-phone', authRateLimiter, verifyPhone);
 router.post('/resend-otp', verificationResendLimiter, resendOtp);
+router.post('/forgot-password', verificationResendLimiter, forgotPassword);
+router.post('/reset-password', authRateLimiter, resetPassword);
 
 export default router;

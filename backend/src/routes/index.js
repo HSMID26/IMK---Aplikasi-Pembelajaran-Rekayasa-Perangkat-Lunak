@@ -9,6 +9,8 @@ import mentorRoutes from './mentorRoutes.js';
 import studentRoutes from './studentRoutes.js';
 import invitationRoutes from './invitationRoutes.js';
 import adminMentorRoutes from './adminMentorRoutes.js';
+import notificationRoutes from './notificationRoutes.js';
+import searchRoutes from './searchRoutes.js';
 
 const router = Router();
 
@@ -41,6 +43,8 @@ router.use('/mentor', mentorRoutes);
 router.use('/student', studentRoutes);
 router.use('/invitations', invitationRoutes);
 router.use('/admin', adminMentorRoutes);
+router.use('/notifications', notificationRoutes);
+router.use('/search', searchRoutes);
 router.use('/', dashboardRoutes);
 router.use('/', materialRoutes);
 router.use('/', examRoutes);

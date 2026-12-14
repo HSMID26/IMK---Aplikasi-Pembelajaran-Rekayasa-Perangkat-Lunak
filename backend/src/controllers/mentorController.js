@@ -1,5 +1,6 @@
 import { query } from '../config/db.js';
 import { createMentorInvitation } from '../services/invitationService.js';
+import { notifyInvitationCreated } from '../services/notificationEventService.js';
 
 /**
  * Dashboard Ringkasan Mentor (HANYA data Pelajar yang terhubung dengan Mentor ini)
@@ -343,6 +344,13 @@ export async function createInvitationHandler(req, res, next) {
       mentorId,
       studentEmail: student_email || null,
       expiresInDays: expires_in_days || null,
+    });
+
+    await notifyInvitationCreated({
+      mentorId,
+      invitationId: invitation.id,
+      code: invitation.code,
+      studentEmail: invitation.student_email,
     });
 
     res.status(201).json({

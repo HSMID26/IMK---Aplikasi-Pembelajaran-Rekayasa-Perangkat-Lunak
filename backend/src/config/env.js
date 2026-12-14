@@ -31,9 +31,18 @@ export const env = {
   EMAIL_PROVIDER: process.env.EMAIL_PROVIDER || 'console',
   SMTP_HOST: process.env.SMTP_HOST || '',
   SMTP_PORT: parseInt(process.env.SMTP_PORT, 10) || 587,
+  SMTP_SECURE: process.env.SMTP_SECURE === 'true',
   SMTP_USER: process.env.SMTP_USER || '',
   SMTP_PASS: process.env.SMTP_PASS || '',
   SMTP_FROM: process.env.SMTP_FROM || 'no-reply@rplearn.ac.id',
+
+  // Google OAuth 2.0 / OpenID Connect
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
+  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || '',
+  GOOGLE_CALLBACK_URL: process.env.GOOGLE_CALLBACK_URL || '',
+
+  // Learning Session Time Tracking
+  LEARNING_SESSION_MAX_SECONDS: parseInt(process.env.LEARNING_SESSION_MAX_SECONDS, 10) || 7200,
 
   SMS_PROVIDER: process.env.SMS_PROVIDER || 'console',
   SMS_API_URL: process.env.SMS_API_URL || '',

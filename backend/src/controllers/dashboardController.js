@@ -60,20 +60,39 @@ export async function getDashboardSummary(req, res, next) {
     );
     const completedMeetingsCount = completedMeetingsRes.rows.length;
 
-    // 3. Hitung Statistik Ujian (Exam Check & Final Exam)
+    // 3. Hitung Statistik Ujian (Exam Check & Final Exam) & Durasi Sesi Ujian Aktual (tanpa angka estimasi statis)
     const totalExamsRes = await query('SELECT COUNT(*)::int AS count FROM exams');
     const totalExams = totalExamsRes.rows[0].count || 13;
 
     const completedExamsRes = await query(
-      `SELECT COUNT(DISTINCT exam_id)::int AS count, 
-              COALESCE(AVG(score), 0)::numeric(5,1) as avg_score,
-              COALESCE(MAX(score), 0)::numeric(5,1) as max_score
-       FROM exam_attempts 
-       WHERE user_id = $1 AND status = 'completed'`,
+      `SELECT COUNT(DISTINCT a.exam_id)::int AS count, 
+              COALESCE(AVG(a.score), 0)::numeric(5,1) as avg_score,
+              COALESCE(MAX(a.score), 0)::numeric(5,1) as max_score,
+              COALESCE(SUM(
+                CASE
+                  WHEN a.submitted_at IS NOT NULL AND a.started_at IS NOT NULL AND a.submitted_at >= a.started_at
+                  THEN LEAST(COALESCE(e.duration_minutes, 90), EXTRACT(EPOCH FROM (a.submitted_at - a.started_at)) / 60.0)
+                  ELSE 0
+                END
+              ), 0)::numeric(10,2) AS exam_minutes
+       FROM exam_attempts a
+       JOIN exams e ON e.id = a.exam_id
+       WHERE a.user_id = $1 AND a.status = 'completed'`,
       [userId]
     );
     const completedExamsCount = completedExamsRes.rows[0].count || 0;
     const averageScore = parseFloat(completedExamsRes.rows[0].avg_score || 0);
+    const examStudyMinutes = Math.round(parseFloat(completedExamsRes.rows[0].exam_minutes || 0));
+
+    // Durasi baca materi aktual dari tabel learning_sessions (terpisah dari durasi ujian)
+    const materialTimeRes = await query(
+      `SELECT COALESCE(SUM(duration_seconds), 0)::int AS total_seconds
+       FROM learning_sessions
+       WHERE user_id = $1 AND status IN ('completed', 'expired')`,
+      [userId]
+    );
+    const materialStudyMinutes = Math.round((materialTimeRes.rows[0].total_seconds || 0) / 60);
+    const totalStudyMinutes = materialStudyMinutes + examStudyMinutes;
 
     const finalExamAttemptRes = await query(
       `SELECT a.id, a.score, a.status, a.submitted_at 
@@ -133,6 +152,9 @@ export async function getDashboardSummary(req, res, next) {
           total_submaterials: totalSubmaterials,
           completed_submaterials: completedSubmaterials,
           progress_percentage: progressPercentage,
+          material_study_minutes: materialStudyMinutes,
+          exam_study_minutes: examStudyMinutes,
+          total_study_minutes: totalStudyMinutes,
         },
         exam_summary: {
           total_exams: totalExams,

@@ -1,10 +1,13 @@
 import { query } from '../config/db.js';
+import { notifyExamCompleted } from '../services/notificationEventService.js';
 
 /**
  * Mengambil daftar seluruh ujian (Exam Check 1–12 dan Final Exam)
  */
 export async function getExams(req, res, next) {
   try {
+    const userId = req.user?.id || null;
+
     const result = await query(
       `SELECT 
          e.id, 
@@ -24,11 +27,65 @@ export async function getExams(req, res, next) {
          CASE WHEN e.type = 'final_exam' THEN 99 ELSE m.meeting_number END ASC;`
     );
 
+    let examsData = result.rows;
+    let summary = null;
+
+    // Jika user login, perkaya dengan status & nilai terbaik untuk Figma Exam Overview
+    if (userId) {
+      const attemptsRes = await query(
+        `SELECT exam_id,
+                MAX(score) FILTER (WHERE status = 'completed') AS best_score,
+                BOOL_OR(status = 'completed') AS has_completed,
+                BOOL_OR(status = 'in_progress') AS has_in_progress,
+                MAX(id) FILTER (WHERE status = 'completed') AS last_completed_attempt_id
+         FROM exam_attempts
+         WHERE user_id = $1
+         GROUP BY exam_id`,
+        [userId]
+      );
+
+      const attemptMap = new Map();
+      attemptsRes.rows.forEach((r) => attemptMap.set(r.exam_id, r));
+
+      let completedCount = 0;
+      let inProgressCount = 0;
+      let notStartedCount = 0;
+
+      examsData = result.rows.map((exam) => {
+        const stats = attemptMap.get(exam.id);
+        let userStatus = 'available';
+        if (stats?.has_completed) {
+          userStatus = 'completed';
+          completedCount++;
+        } else if (stats?.has_in_progress) {
+          userStatus = 'in_progress';
+          inProgressCount++;
+        } else {
+          notStartedCount++;
+        }
+
+        return {
+          ...exam,
+          user_status: userStatus,
+          best_score: stats?.best_score != null ? parseFloat(stats.best_score) : null,
+          last_attempt_id: stats?.last_completed_attempt_id || null,
+        };
+      });
+
+      summary = {
+        total_exams: result.rowCount,
+        completed_count: completedCount,
+        in_progress_count: inProgressCount,
+        not_started_count: notStartedCount,
+      };
+    }
+
     res.status(200).json({
       success: true,
       status: 'success',
       count: result.rowCount,
-      data: result.rows,
+      ...(summary ? { summary } : {}),
+      data: examsData,
     });
   } catch (err) {
     next(err);
@@ -478,6 +535,17 @@ export async function submitExam(req, res, next) {
     const passingScore = parseFloat(currentAttempt.passing_score || 70);
     const passed = score >= passingScore;
 
+    // Kirim notifikasi penyelesaian ujian ke Student & Mentor terhubung (anti duplikasi via event_key)
+    const studentInfo = await query('SELECT name FROM users WHERE id = $1', [userId]);
+    await notifyExamCompleted({
+      studentId: userId,
+      studentName: studentInfo.rows[0]?.name || 'Pelajar',
+      attemptId,
+      examTitle: currentAttempt.title,
+      score,
+      passed,
+    });
+
     res.status(200).json({
       success: true,
       status: 'success',
@@ -569,7 +637,35 @@ export async function getAttemptDetails(req, res, next) {
 
     const attempt = attemptResult.rows[0];
 
-    // Ambil detail jawaban dan review
+    // KEAMANAN: Jangan pernah membocorkan kunci jawaban atau pembahasan saat ujian masih in_progress!
+    if (attempt.status !== 'completed') {
+      const draftAnswersRes = await query(
+        `SELECT
+           q.id AS question_id,
+           q.question_order,
+           aa.selected_option_id,
+           sel.option_key AS selected_key,
+           sel.option_text AS selected_text
+         FROM exam_attempt_answers aa
+         JOIN exam_questions q ON q.id = aa.question_id
+         LEFT JOIN question_options sel ON sel.id = aa.selected_option_id
+         WHERE aa.attempt_id = $1
+         ORDER BY q.question_order ASC`,
+        [attemptId]
+      );
+
+      return res.status(200).json({
+        success: true,
+        status: 'success',
+        data: {
+          attempt,
+          saved_answers: draftAnswersRes.rows,
+          evaluations: [],
+        },
+      });
+    }
+
+    // Ambil detail jawaban dan review (hanya setelah ujian completed)
     const answersResult = await query(
       `SELECT 
          q.id AS question_id,

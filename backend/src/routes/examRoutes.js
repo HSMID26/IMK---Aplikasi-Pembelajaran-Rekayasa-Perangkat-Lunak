@@ -21,8 +21,8 @@ import {
 
 const router = Router();
 
-// 1. Endpoint Metadata Ujian (Publik / Semi-publik)
-router.get('/exams', getExams);
+// 1. Endpoint Metadata Ujian (Publik / Semi-publik, mendukung optionalAuth untuk status per user)
+router.get('/exams', optionalAuth, getExams);
 router.get('/exams/:id', getExamById);
 router.get('/final-exam', optionalAuth, getFinalExam);
 

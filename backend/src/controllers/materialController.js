@@ -1,4 +1,5 @@
 import { query } from '../config/db.js';
+import { notifyModuleCompleted } from '../services/notificationEventService.js';
 
 /**
  * Mengambil daftar 12 pertemuan materi RPL
@@ -253,6 +254,32 @@ export async function markProgress(req, res, next) {
        RETURNING id, user_id, submaterial_id, completed_at`,
       [userId, submaterial_id]
     );
+
+    // Cek apakah seluruh submateri pada modul ini tuntas -> kirim notifikasi (anti duplikasi via event_key)
+    const meetingId = subCheck.rows[0].meeting_id;
+    const modCheck = await query(
+      `SELECT m.meeting_number, m.title,
+              COUNT(s.id)::int AS total_subs,
+              COUNT(p.id)::int AS completed_subs
+       FROM meetings m
+       JOIN submaterials s ON s.meeting_id = m.id
+       LEFT JOIN user_learning_progress p ON p.submaterial_id = s.id AND p.user_id = $1
+       WHERE m.id = $2
+       GROUP BY m.id, m.meeting_number, m.title`,
+      [userId, meetingId]
+    );
+
+    if (
+      modCheck.rows.length > 0 &&
+      modCheck.rows[0].total_subs > 0 &&
+      modCheck.rows[0].total_subs === modCheck.rows[0].completed_subs
+    ) {
+      await notifyModuleCompleted({
+        studentId: userId,
+        meetingNumber: modCheck.rows[0].meeting_number,
+        meetingTitle: modCheck.rows[0].title,
+      });
+    }
 
     res.status(200).json({
       success: true,

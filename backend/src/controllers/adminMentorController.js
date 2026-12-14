@@ -2,6 +2,7 @@ import fs from 'fs';
 import { pool, query } from '../config/db.js';
 import { getPrivateDocumentFullPath } from '../middleware/upload.js';
 import { syncUserAccountStatus } from '../services/verificationService.js';
+import { notifyMentorApprovalDecision } from '../services/notificationEventService.js';
 
 /**
  * Daftar pendaftaran Mentor untuk pengelola RPLearn (Admin)
@@ -237,6 +238,8 @@ export async function approveMentorApplication(req, res, next) {
     // Akun hanya menjadi 'active' jika email & telepon juga sudah diverifikasi
     const accountStatus = await syncUserAccountStatus(app.user_id, client);
 
+    await notifyMentorApprovalDecision({ mentorId: app.user_id, decision: 'approved' }, client);
+
     await client.query('COMMIT');
 
     res.status(200).json({
@@ -333,6 +336,8 @@ export async function rejectMentorApplication(req, res, next) {
     );
 
     const accountStatus = await syncUserAccountStatus(app.user_id, client);
+
+    await notifyMentorApprovalDecision({ mentorId: app.user_id, decision: 'rejected', reason }, client);
 
     await client.query('COMMIT');
 
